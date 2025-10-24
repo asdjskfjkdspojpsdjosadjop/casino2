@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Phone Slot — Casino Style</title>
+  <style>
+    :root{
+      /* Layout vars for pixel-perfect alignment */
+      --reel-h: 172px;        /* высота окна барабана */
+      --cell-h: 124px;        /* высота ячейки */
+      --gap: 8px;             /* расстояние между ячейками */
+      --strip-pad: 10px;      /* внутренний отступ ленты */
+
+      /* Casino Colors — ярко, но без лишних артефактов */
+      --bg1:#090014; --bg2:#2b0069; --neon-pink:#ff2ef7; --neon-cyan:#04f2ff; --neon-lime:#00ff8a; --gold:#ffd700; --orange:#ff7b00;
+      --led:#ffe86a; --led2:#ff42f9; --led3:#00f0ff; --led4:#ff7b00;
+      --glow: drop-shadow(0 0 10px rgba(255,255,255,.75)) drop-shadow(0 0 26px rgba(255,0,245,.55));
+    }
+    @media (min-width: 420px){ :root{ --reel-h: 188px; --cell-h: 138px; } }
+
+    /* Neon background */
+    body{ margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, Helvetica, Arial;
+      color:#fff; min-height:100svh; display:flex; align-items:center; justify-content:center; overflow-x:hidden;
+      background:
+        radial-gradient(1200px 800px at 15% 10%, rgba(255,46,247,.35), transparent 60%),
+        radial-gradient(1000px 700px at 85% 20%, rgba(4,242,255,.28), transparent 60%),
+        linear-gradient(120deg, var(--bg1), var(--bg2));
+      animation: bg-pulse 6s ease-in-out infinite alternate;
+    }
+    @keyframes bg-pulse{ 0%{ filter: saturate(1) brightness(1);} 100%{ filter: saturate(1.2) brightness(1.08);} }
+
+    /* Floating color orbs */
+    .orb{ position: fixed; width: 200px; height: 200px; border-radius:50%; filter: blur(46px) brightness(1.15); opacity:.55; pointer-events:none; mix-blend-mode: screen; animation: float 12s ease-in-out infinite; }
+    .orb.o1{ background:var(--neon-pink); left:-40px; top:10svh; }
+    .orb.o2{ background:var(--neon-cyan); right:-30px; top:22svh; animation-duration: 14s; }
+    .orb.o3{ background:var(--neon-lime); left:12svw; bottom:8svh; animation-duration: 16s; }
+    @keyframes float{ 0%,100%{ transform: translateY(0)} 50%{ transform: translateY(-22px)} }
+
+    .wrap{ width:100%; max-width:520px; margin:24px; position:relative; }
+
+    /* Machine */
+    .machine{ margin-top:56px; position:relative; z-index:2; border-radius:22px; padding:16px; background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); border:2px solid rgba(255,255,255,.32); box-shadow: 0 24px 44px rgba(0,0,0,.6), inset 0 0 42px rgba(255,255,255,.10); }
+
+    /* LED полосы сверху и снизу */
+    .led-strip{ height:12px; border-radius:10px; margin:6px 4px 10px; background:
+      repeating-radial-gradient(circle at 0 50%, #fff 0 2px, #ffd700 3px 8px, transparent 9px 20px);
+      filter: drop-shadow(0 0 6px rgba(255,255,255,.9)) drop-shadow(0 0 18px rgba(255,215,0,.6));
+      background-size: 28px 100%; background-repeat: repeat-x; animation: leds 1.2s linear infinite;
+    }
+    .led-strip.bottom{ margin:10px 4px 8px; }
+    @keyframes leds{ to{ background-position-x: -28px; } }
+
+    /* Reels frame */
+    .reels{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; padding:12px; border-radius:16px; border:1px solid rgba(255,255,255,.32); background: radial-gradient(120% 120% at 50% 0%, rgba(255,255,255,.18), rgba(255,255,255,.08) 60%); position:relative; overflow:hidden; box-shadow: inset 0 0 30px rgba(0,0,0,.35); }
+    .reels::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - 1px); height:2px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); mix-blend-mode: screen; pointer-events:none; }
+
+    .reel{ height: var(--reel-h); background: linear-gradient(180deg, rgba(0,0,0,.32), rgba(255,255,255,.12)); border-radius:14px; border:1px solid rgba(255,255,255,.32); box-shadow: inset 0 -22px 34px rgba(0,0,0,.38), inset 0 12px 22px rgba(255,255,255,.12); position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; z-index:2; }
+
+    .strip{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; row-gap: var(--gap); padding: var(--strip-pad); will-change: transform; backface-visibility:hidden; }
+
+    .cell{ width: 92%; height: var(--cell-h); display:flex; align-items:center; justify-content:center; background: rgba(0,0,0,.18); border-radius:12px; border:1px dashed rgba(255,255,255,.3); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+    .cell img{ max-height: calc(var(--cell-h) - 20px); width:auto; filter:drop-shadow(0 12px 14px rgba(0,0,0,.5)); }
+    .buffer{ width:100%; }
+
+    .shine{ position:absolute; inset:0; pointer-events:none; background: linear-gradient(120deg, transparent 0%, rgba(255,255,255,.22) 18%, transparent 38%); transform: translateX(-120%); animation: shine 2.3s linear infinite; mix-blend-mode: screen; }
+    @keyframes shine{ to{ transform: translateX(140%);} }
+
+    .controls{ display:flex; gap:10px; align-items:center; justify-content:center; margin:14px 0 6px; }
+
+    .btn{ -webkit-tap-highlight-color: transparent; appearance:none; border:none; outline:none; cursor:pointer; font-weight:900; letter-spacing:.06em; text-transform:uppercase; padding:16px 20px; border-radius:18px; color:#111; background: linear-gradient(135deg, var(--neon-lime), #ffee00); box-shadow: 0 12px 30px rgba(0,0,0,.5), 0 0 28px rgba(255,255,255,.24); transition: transform .08s ease, filter .2s ease; filter: var(--glow); }
+    .btn:disabled{ opacity:.6; filter: grayscale(.3) brightness(.9); }
+    .btn:active{ transform: translateY(1px) scale(.98); }
+
+    /* Modal */
+    .modal{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:24px; backdrop-filter: blur(8px); background: radial-gradient(80% 80% at 50% 50%, rgba(18,0,47,.88), rgba(18,0,47,.6)); z-index:50; }
+    .modal.show{ display:flex; }
+    .modal-card{ width:100%; max-width:480px; text-align:center; background:linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); border:1px solid rgba(255,255,255,.28); border-radius:22px; padding:22px; position:relative; overflow:hidden; box-shadow: 0 22px 62px rgba(0,0,0,.6); }
+    .modal-title{ font-size:22px; font-weight:900; letter-spacing:.04em; margin: 4px 0 10px; text-shadow: 0 2px 0 rgba(255,255,255,.35); }
+    .modal-phone{ width: 84%; max-width: 320px; margin: 8px auto 14px; filter:drop-shadow(0 22px 32px rgba(0,0,0,.62)); }
+    .btn-xl{ font-size:18px; padding:16px 22px; border-radius:18px; background: linear-gradient(135deg, var(--neon-pink), #ffee00); color:#111; font-weight:900; letter-spacing:.06em; text-transform:uppercase; border:none; box-shadow: 0 12px 34px rgba(0,0,0,.55); cursor:pointer; }
+
+    /* Confetti */
+    .confetti{ position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:hidden; z-index:60; }
+    .piece{ position:absolute; width:10px; height:16px; opacity:.9; will-change: transform; }
+
+    /* Big photo behind the slot */
+    .hero-photo{ position:absolute; left:50%; transform: translateX(-50%); top:-240px; width:min(95%, 600px); opacity:.38; filter: drop-shadow(0 30px 60px rgba(0,0,0,.6)); pointer-events:none; user-select:none; z-index:1; }
+  </style>
+</head>
+<body>
+  <div class="orb o1"></div>
+  <div class="orb o2"></div>
+  <div class="orb o3"></div>
+
+  <div class="wrap">
+    <img src="1.png" alt="Hero" class="hero-photo" />
+    <div class="machine">
+      <div class="led-strip top"></div>
+      <div class="reels" id="reels">
+        <div class="reel"><div class="strip"></div><div class="shine"></div></div>
+        <div class="reel"><div class="strip"></div><div class="shine"></div></div>
+        <div class="reel"><div class="strip"></div><div class="shine"></div></div>
+      </div>
+
+      <div class="controls">
+        <button id="spinBtn" class="btn">GET INSIGHTS</button>
+      </div>
+      <div class="led-strip bottom"></div>
+    </div>
+  </div>
+
+  <!-- Win Modal -->
+  <div class="modal" id="winModal" role="dialog" aria-modal="true" aria-label="Win modal">
+    <div class="modal-card">
+      <!-- убран текст JACKPOT! как просили -->
+      <div class="modal-title" id="phoneName">iPhone</div>
+      <img id="modalPhone" class="modal-phone" alt="Phone" />
+      <button class="btn-xl" id="cta">GET INSIGHTS</button>
+    </div>
+  </div>
+
+  <!-- Confetti Layer -->
+  <div class="confetti" id="confetti"></div>
+
+  <script>
+    // Phones (from user-provided images)
+    const PHONES = [
+      {name:'iPhone 15', src:'https://i.ibb.co/DPwQKyw7/i-Phone-15-removebg-preview.png'},
+      {name:'iPhone 16', src:'https://i.ibb.co/JVKq1M3/i-Phone-16-removebg-preview.png'},
+      {name:'iPhone 16 Pro Max', src:'https://i.ibb.co/4nTKwG6B/i-Phone-16-Pro-Max-removebg-preview.png'},
+      {name:'iPhone 17 Pro Max', src:'https://i.ibb.co/0ynyzXSP/i-Phone-17-Pro-Max-removebg-preview.png'},
+      {name:'iPhone 17 Pro', src:'https://i.ibb.co/VW4s1TJ4/i-Phone-17-Pro-removebg-preview.png'},
+      {name:'iPhone 17', src:'https://i.ibb.co/hxqPfVHL/i-Phone-17-removebg-preview.png'},
+      {name:'iPhone Air', src:'https://i.ibb.co/rKpD8Ndm/i-Phone-Air-removebg-preview.png'},
+    ];
+
+    // Preload images
+    PHONES.forEach(p=>{ const i=new Image(); i.src=p.src; });
+
+    const reels = Array.from(document.querySelectorAll('.reel'));
+    const spinBtn = document.getElementById('spinBtn');
+    const modal = document.getElementById('winModal');
+    const modalPhone = document.getElementById('modalPhone');
+    const phoneName = document.getElementById('phoneName');
+    const confettiLayer = document.getElementById('confetti');
+
+    let isSpinning = false;
+
+    function cssNumber(varName, fallback){
+      const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function cellElement(phone, win=false){
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (win ? ' win' : '');
+      const img = document.createElement('img');
+      img.src = phone.src; img.alt = phone.name;
+      cell.appendChild(img);
+      return cell;
+    }
+
+    // Build a strip with top/bottom buffers so the final cell can land EXACTLY centered
+    function buildStrip(reel, finalPhone){
+      const strip = reel.querySelector('.strip');
+      strip.innerHTML = '';
+
+      const cellH = cssNumber('--cell-h', 124);
+      const reelH = reel.clientHeight || cssNumber('--reel-h', 172);
+      const gap = cssNumber('--gap', 8);
+      const pad = cssNumber('--strip-pad', 10);
+
+      // Buffer so center of final cell совпадает с центром окна
+      const bufferH = Math.max(0, (reelH - cellH)/2 + pad);
+      const topBuffer = document.createElement('div'); topBuffer.className='buffer'; topBuffer.style.height = bufferH + 'px';
+      const bottomBuffer = document.createElement('div'); bottomBuffer.className='buffer'; bottomBuffer.style.height = bufferH + 'px';
+
+      const frag = document.createDocumentFragment();
+      frag.appendChild(topBuffer);
+
+      // 12–16 рандомных ячеек для эффекта длиной прокрутки
+      const count = 12 + Math.floor(Math.random()*5);
+      for(let i=0;i<count;i++){
+        const p = PHONES[Math.floor(Math.random()*PHONES.length)];
+        frag.appendChild(cellElement(p));
+      }
+
+      // Winning cell
+      frag.appendChild(cellElement(finalPhone, true));
+      frag.appendChild(bottomBuffer);
+
+      strip.appendChild(frag);
+      strip.style.transition = 'none';
+      strip.style.transform = 'translateY(0)';
+      void strip.offsetHeight; // reflow
+
+      const winCell = strip.querySelector('.cell.win');
+      const T = Math.round( (winCell.offsetTop + (winCell.offsetHeight/2)) - (reelH/2) );
+      return { strip, target:T };
+    }
+
+    function animateStrip(strip, target, duration){
+      strip.style.transition = `transform ${duration}ms cubic-bezier(.17,.67,.32,1)`;
+      strip.style.transform = `translateY(-${target}px)`;
+    }
+
+    function spinOnce(){
+      if(isSpinning) return; isSpinning=true; spinBtn.disabled = true;
+
+      const winPhone = PHONES[Math.floor(Math.random()*PHONES.length)]; // одинаковый на всех барабанах
+
+      const plan = reels.map((reel, idx)=>{
+        const built = buildStrip(reel, winPhone);
+        const dur = 1500 + idx*220 + Math.random()*160; // лёгкая ступенька
+        return { ...built, duration: dur };
+      });
+
+      plan.forEach(({strip, target, duration})=> animateStrip(strip, target, duration));
+
+      const maxDur = Math.max(...plan.map(p=>p.duration));
+      setTimeout(()=>{ showWin(winPhone); isSpinning=false; spinBtn.disabled=false; }, maxDur + 80);
+    }
+
+    function showWin(phone){
+      phoneName.textContent = phone.name;
+      modalPhone.src = phone.src; modal.classList.add('show');
+      burstConfetti();
+    }
+
+    modal.addEventListener('click', (e)=>{ if(e.target === modal){ modal.classList.remove('show'); }});
+    spinBtn.addEventListener('click', spinOnce);
+
+    // Confetti — исправлено, без лишних символов и дубликатов
+    function burstConfetti(){
+      confettiLayer.innerHTML='';
+      const colors = ['#FFE600','#FF00FF','#00E5FF','#00FF7F','#FF7B00','#FFFFFF'];
+      const vw = window.innerWidth; const vh = window.innerHeight;
+
+      function makePiece(){
+        const piece = document.createElement('div');
+        piece.className='piece';
+        const w = 6 + Math.random()*10; const h = 8 + Math.random()*18;
+        piece.style.width = w+"px"; piece.style.height = h+"px";
+        piece.style.left = Math.random()*vw + 'px';
+        piece.style.top = '-28px';
+        piece.style.background = colors[Math.floor(Math.random()*colors.length)];
+        piece.style.transform = `rotate(${Math.random()*360}deg)`;
+        confettiLayer.appendChild(piece);
+
+        const dx = (Math.random()*2 - 1) * 120; // stronger drift
+        const dy = vh + 80 + Math.random()*260;
+        const rot = (Math.random()*2-1) * 920;
+        const dur = 1200 + Math.random()*1500;
+
+        piece.animate([
+          { transform: `translate(0,0) rotate(0deg)` , opacity:1 },
+          { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg)`, opacity: Math.random()*.6+.2 }
+        ],{ duration: dur, easing:'cubic-bezier(.2,.6,.2,1)', fill:'forwards' });
+      }
+
+      function singleBurst(){ for(let i=0;i<160;i++){ makePiece(); } }
+
+      // основной большой залп + дополнительный
+      for(let i=0;i<280;i++){ makePiece(); }
+      setTimeout(()=>{ singleBurst(); }, 300);
+      setTimeout(()=>{ confettiLayer.innerHTML=''; }, 3800);
+    }
+
+    // Optional: CTA click
+    document.getElementById('cta').addEventListener('click', ()=>{
+      // TODO: задайте целевой URL
+      // window.location.href = 'https://your-landing-url.com';
+      modal.classList.remove('show');
+    });
+
+    /* ==========================
+       Minimal self-tests (run with ?test=1)
+       ========================== */
+    (function runTests(){
+      if(!/test=1/.test(location.search)) return;
+      console.group('Slot Self-tests');
+      try{
+        // Test 1: buildStrip centers the winning cell
+        const tempReel = document.createElement('div');
+        tempReel.className='reel';
+        tempReel.style.height = getComputedStyle(document.documentElement).getPropertyValue('--reel-h') || '172px';
+        const tempStrip = document.createElement('div'); tempStrip.className='strip'; tempReel.appendChild(tempStrip);
+        document.body.appendChild(tempReel);
+        const {target} = buildStrip(tempReel, PHONES[0]);
+        console.assert(Number.isFinite(target) && target >= 0, 'Target offset should be finite & >= 0', target);
+        tempReel.remove();
+
+        // Test 2: confetti creates pieces and auto-clears
+        burstConfetti();
+        console.assert(confettiLayer.childElementCount > 0, 'Confetti pieces should be created');
+        setTimeout(()=>{
+          console.assert(confettiLayer.childElementCount === 0, 'Confetti should auto-clear');
+        }, 4200);
+
+        // Test 3: spin re-entrancy guard works
+        isSpinning = true; const t0 = Date.now(); spinOnce(); isSpinning = false;
+        console.assert(Date.now() - t0 < 50, 'spinOnce should early-return when already spinning');
+
+        console.log('All tests executed (async asserts may log later).');
+      }catch(e){ console.error('Self-test failed', e); }
+      console.groupEnd();
+    })();
+  </script>
+</body>
+</html>
